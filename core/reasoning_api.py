@@ -211,8 +211,10 @@ class ReasoningAPI:
             )
             
             result = self.calculator.evaluate(ir.expression)
+            # Check if result is an error string (string return from calculator)
+            is_error = isinstance(result, str) and result.startswith(("Calculation error:", "Security error:", "Unknown error:"))
             solver_result = {
-                "status": "ok",
+                "status": "error" if is_error else "ok",
                 "solution": result,
                 "type": "arithmetic",
                 "meta": {"method": "safe_calculator"}
@@ -375,6 +377,8 @@ class ReasoningAPI:
                      solution_text: str, reasoning_chain: ReasoningChain,
                      verification: Dict[str, Any], explanation: Dict[str, Any]) -> Dict[str, Any]:
         """Build the complete result"""
+        # Determine overall success based on solver status
+        overall_success = solver_result.get('status') == 'ok'
         return {
             "problem": problem_text,
             "ir": ir.__dict__,
@@ -386,7 +390,7 @@ class ReasoningAPI:
             "state_history": self.state_manager.get_history(),
             "stats": self.stats.copy(),
             "timestamp": datetime.now().isoformat(),
-            "success": True
+            "success": overall_success
         }
     
     def _build_error_result(self, problem_text: str, error_message: str) -> Dict[str, Any]:

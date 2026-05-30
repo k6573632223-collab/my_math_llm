@@ -22,6 +22,7 @@ class SafeCalculator:
         ast.Mult: operator.mul,
         ast.Div: operator.truediv,
         ast.Pow: operator.pow,
+        ast.BitXor: operator.pow,  # Map ^ to power for math notation
         ast.USub: operator.neg,
         ast.UAdd: operator.pos,
         ast.Mod: operator.mod,
@@ -31,6 +32,7 @@ class SafeCalculator:
     # Allowed functions
     ALLOWED_FUNCTIONS = {
         'abs': abs,
+        'pow': pow,
         'round': round,
         'min': min,
         'max': max,
@@ -193,12 +195,17 @@ class SafeCalculator:
             op_func = self.ALLOWED_OPERATORS[op_type]
 
             # Special handling for division by zero
-            if op_type is ast.Div and right == 0:
-                raise ZeroDivisionError("Division by zero")
-            elif op_type is ast.FloorDiv and right == 0:
-                raise ZeroDivisionError("Floor division by zero")
-            elif op_type is ast.Mod and right == 0:
-                raise ZeroDivisionError("Modulo by zero")
+            if op_type in (ast.Div, ast.FloorDiv, ast.Mod, ast.Pow) and right == 0:
+                if op_type is ast.Div:
+                    raise ZeroDivisionError("Division by zero")
+                elif op_type is ast.FloorDiv:
+                    raise ZeroDivisionError("Floor division by zero")
+                elif op_type is ast.Mod:
+                    raise ZeroDivisionError("Modulo by zero")
+                elif op_type is ast.Pow:
+                    # x^0 = 1 is fine, but 0^negative raises
+                    if left == 0 and right == 0:
+                        raise ZeroDivisionError("Zero to power of zero")
 
             return op_func(left, right)
 
