@@ -22,8 +22,7 @@ modelB/checkpoints_gpt2/
 # Large data files
 data/*.txt
 
-# Temporary / test files
-test_*.py
+# Temporary / test scripts (not actual test modules)
 quick_import_test.py
 simple_test.py
 dev_test.py
