@@ -31,22 +31,41 @@ class TestSolverDispatchIntegration(unittest.TestCase):
         ir = IR(
             type="equation", subtype="linear",
             variables=["x"],
-            equations=["2x = 4"],
+            equations=["2x + 3 = 7"],
         )
         result = dispatch_solver(ir)
         self.assertEqual(result["status"], "ok")
         self.assertAlmostEqual(result["solution"]["x"], 2.0)
 
+    def test_linear_equation_with_constant_rhs(self):
+        ir = IR(
+            type="equation", subtype="linear",
+            variables=["x"],
+            equations=["5x - 3 = 12"],
+        )
+        result = dispatch_solver(ir)
+        self.assertEqual(result["status"], "ok")
+        self.assertAlmostEqual(result["solution"]["x"], 3.0)
+
     def test_linear_system_solver(self):
         ir = IR(
             type="system_equations", subtype="linear",
             variables=["x", "y"],
-            equations=["1x + 1y = 5", "1x + -1y = -1"],
+            equations=["x + y = 5", "2x - y = 1"],
         )
         result = dispatch_solver(ir)
         self.assertEqual(result["status"], "ok")
         self.assertAlmostEqual(result["solution"]["x"], 2.0)
         self.assertAlmostEqual(result["solution"]["y"], 3.0)
+
+    def test_linear_system_3var_solver(self):
+        ir = IR(
+            type="system_equations", subtype="linear",
+            variables=["x", "y", "z"],
+            equations=["x + y + z = 6", "2x - y = 1", "z = 3"],
+        )
+        result = dispatch_solver(ir)
+        self.assertEqual(result["status"], "ok")
 
     def test_geometry_triangle_solver(self):
         ir = IR(

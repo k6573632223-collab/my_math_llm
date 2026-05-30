@@ -149,8 +149,16 @@ class ReasoningAPI:
             )
         else:
             # If no ModelA, use simple parsing
+            # Strip leading non-math tokens like 'Calculate', 'Solve', 'Find' etc.
+            expression = problem_text.strip()
+            # Remove common prefixes
+            for prefix in ['calculate ', 'Calculate ', 'solve ', 'Solve ', 'find ', 'Find ',
+                           'evaluate ', 'Evaluate ', 'compute ', 'Compute ']:
+                if expression.startswith(prefix):
+                    expression = expression[len(prefix):]
+                    break
             # Wrap expression in quotes to ensure safe YAML parsing (avoid 2 + 3 * 4 being parsed as a number)
-            safe_expr = problem_text.replace('"', '\\"')
+            safe_expr = expression.replace('"', '\\"')
             parse_text = f"<parse>\ntype: arithmetic\nexpression: \"{safe_expr}\"\ntarget: compute\n</parse>"
             reasoning_chain.add_step(
                 StepType.EXECUTE,

@@ -12,19 +12,21 @@ venv/
 env/
 
 # Model checkpoints (large binary files)
-modelA/modelA_parse/checkpoint-*/
-modelA/modelA_parse/config.json
-modelA/modelA_parse/tokenizer*
-modelA/modelA_parse/generation_config.json
-modelB/checkpoints_gpt2/checkpoint-*/
-modelB/checkpoints_gpt2/*.safetensors
-modelB/checkpoints_gpt2/config.json
-modelB/checkpoints_gpt2/tokenizer*
-modelB/checkpoints_gpt2/generation_config.json
-modelB/checkpoints_gpt2/training_args.bin
+modelA/**
+modelA/
+!modelA/__init__.py
+modelB/checkpoints_gpt2/**
+modelB/checkpoints_gpt2/
 
 # Large data files
 data/*.txt
+
+# Temporary / test files
+test_*.py
+quick_import_test.py
+simple_test.py
+dev_test.py
+fix_imports.py
 
 # Logs
 logs/
