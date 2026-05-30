@@ -69,6 +69,9 @@ class ModelAInterface:
             prompt = f"<problem>\n{problem_text.strip()}\n</problem>\n\n<parse>\n"
 
         inputs = self.tokenizer(prompt, return_tensors="pt")
+        # Move inputs to the same device as the model
+        device = next(self.model.parameters()).device
+        inputs = {k: v.to(device) for k, v in inputs.items()}
 
         output_ids = self.model.generate(
             **inputs,
@@ -80,8 +83,8 @@ class ModelAInterface:
             pad_token_id=self.tokenizer.pad_token_id or self.tokenizer.eos_token_id,
         )
 
-        # Decode skipping special tokens to get clean text
-        text = self.tokenizer.decode(output_ids[0], skip_special_tokens=True)
+        # Decode WITH special tokens to preserve <parse>/</parse> boundaries
+        text = self.tokenizer.decode(output_ids[0], skip_special_tokens=False)
 
         # Extract the <parse>...</parse> block
         if "<parse>" in text:
@@ -89,11 +92,16 @@ class ModelAInterface:
                 block = extract_parse_block(text)
                 return f"<parse>\n{block}\n</parse>"
             except ValueError:
-                # Fallback: manual extraction
-                text = text.split("<parse>", 1)[1]
-                if "</parse>" in text:
-                    text = text.split("</parse>")[0]
-                return f"<parse>\n{text.strip()}\n</parse>"
+                # Fallback: manual extraction from raw text (still has special tokens)
+                rest = text.split("<parse>", 1)[1]
+                if "</parse>" in rest:
+                    rest = rest.split("</parse>")[0]
+                # Remove trailing special tokens
+                for tok in ["<|endoftext|>", "</s>"]:
+                    if tok in rest:
+                        rest = rest.split(tok)[0]
+                return f"<parse>\n{rest.strip()}\n</parse>"
 
-        # No <parse> tag at all — return raw output as fallback
-        return text.strip()
+        # No <parse> tag at all — return raw output as fallback, without special tokens
+        no_special = self.tokenizer.decode(output_ids[0], skip_special_tokens=True)
+        return no_special.strip()
