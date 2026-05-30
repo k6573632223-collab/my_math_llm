@@ -1,6 +1,14 @@
 """
-ModelA training script: problem text -> structured representation (YAML-like parse)
-Training objective: mask the <problem> section, train only on the <parse> output
+ModelA training script: problem text -> structured parse representation
+
+Trains a GPT-2 model to take a <problem> block and generate a <parse> block.
+The model learns to produce structured intermediate representations (IR)
+for mathematical problems.
+
+Changes from v1:
+- Adds <problem>/<parse>/<result> as special tokens (single token IDs)
+- Uses fp32 exclusively for MPS stability
+- Fixed label masking: single-pass tokenization, find <parse> token position
 """
 
 import os
@@ -20,29 +28,42 @@ from transformers import (
 
 
 # ============================
-# Configuration (M4 Mac -> MPS optimized)
+# Configuration
 # ============================
 @dataclass
 class Config:
     data_path: str = "data/modelA_train.txt"
-    output_dir: str = "modelA/modelA_parse"
+    output_dir: str = "modelA/modelA_v2"
 
-    max_length: int = 1024
+    max_length: int = 128  # Most samples ~50 tokens, 128 is generous
     lr: float = 5e-5
-    batch_size: int = 1
+    batch_size: int = 8
     num_train_epochs: float = 1.0
 
     weight_decay: float = 0.01
     logging_steps: int = 100
     save_steps: int = 1000
     save_total_limit: int = 3
-    gradient_accumulation_steps: int = 8
+    gradient_accumulation_steps: int = 2
     warmup_steps: int = 100
 
-    # Use bf16 for MPS (M-series native support)
-    bf16: bool = True
+    # fp32 for MPS stability (bf16 can produce NaN logits on M1/M2)
+    bf16: bool = False
+    fp16: bool = False
+
 
 cfg = Config()
+
+
+# Special tokens to add to the tokenizer
+SPECIAL_TOKENS = [
+    "<problem>",
+    "</problem>",
+    "<parse>",
+    "</parse>",
+    "<result>",
+    "</result>",
+]
 
 
 # ============================
@@ -58,8 +79,7 @@ class ModelAParseDataset(Dataset):
 
     <parse>
     type: ...
-    variables: ...
-    ...
+    target: ...
     </parse>
     """
 
@@ -89,10 +109,12 @@ class ModelAParseDataset(Dataset):
     def __getitem__(self, idx):
         text = self.texts[idx]
 
-        # Find <parse> start position, mark as training target
-        parse_start = text.find("<parse>")
-        assert parse_start != -1, f"Sample missing <parse>:\n{text[:200]}"
+        # Find <parse> start position
+        parse_str = "<parse>"
+        parse_start = text.find(parse_str)
+        assert parse_start != -1, f"Sample missing {parse_str}:\n{text[:200]}"
 
+        # Tokenize ONCE
         enc = self.tokenizer(
             text,
             max_length=self.max_length,
@@ -104,18 +126,30 @@ class ModelAParseDataset(Dataset):
         input_ids = enc["input_ids"][0]
         attention_mask = enc["attention_mask"][0]
 
-        # Compute token start of <parse> section
-        prefix = text[:parse_start]
-        parse_token_start = len(
-            self.tokenizer(
-                prefix,
-                truncation=True,
-                max_length=self.max_length,
-            )["input_ids"]
-        )
+        # Find the token position of <parse> in the tokenized sequence.
+        # We search the decoded token strings rather than relying on
+        # a separate tokenization pass (which can produce different splits).
+        tokens = self.tokenizer.convert_ids_to_tokens(input_ids.tolist())
+
+        try:
+            parse_token_idx = tokens.index("<parse>")
+        except ValueError:
+            # Fallback: find "<parse>" substring in decoded tokens
+            # This handles cases where special tokens weren't properly added
+            parse_token_idx = 0
+            for i, t in enumerate(tokens):
+                if t == "<parse>" or "<parse>" in self.tokenizer.decode([input_ids[i].item()]):
+                    parse_token_idx = i
+                    break
+            if parse_token_idx == 0:
+                # Absolute fallback: estimate from character position ratio
+                ratio = parse_start / len(text)
+                parse_token_idx = int(ratio * (enc["attention_mask"][0].sum().item()))
+                if parse_token_idx <= 0:
+                    parse_token_idx = 1
 
         labels = input_ids.clone()
-        labels[:parse_token_start] = -100   # Mask out <problem>, train only on <parse>
+        labels[:parse_token_idx] = -100  # Mask <problem> section, only train on <parse>
 
         return {
             "input_ids": input_ids,
@@ -148,19 +182,27 @@ def main(cfg: Config):
 
     print("Loading tokenizer...")
     tokenizer = AutoTokenizer.from_pretrained("gpt2", use_fast=False)
+
+    # Add special tokens for control flow
+    added = tokenizer.add_special_tokens({
+        "additional_special_tokens": SPECIAL_TOKENS
+    })
+    print(f"Added {added} special tokens to tokenizer")
     tokenizer.pad_token = tokenizer.eos_token
 
     print("Loading model (GPT-2)...")
     if resume_checkpoint:
         model = GPT2LMHeadModel.from_pretrained(
             resume_checkpoint,
-            torch_dtype=torch.float16 if cfg.bf16 else torch.float32,
+            torch_dtype=torch.float32,
         )
     else:
         model = GPT2LMHeadModel.from_pretrained(
             "gpt2",
-            torch_dtype=torch.float16 if cfg.bf16 else torch.float32,
+            torch_dtype=torch.float32,
         )
+
+    # Resize embeddings to account for new special tokens
     model.resize_token_embeddings(len(tokenizer))
     model.config.n_positions = cfg.max_length
     model.config.n_ctx = cfg.max_length
@@ -186,8 +228,8 @@ def main(cfg: Config):
         warmup_steps=cfg.warmup_steps,
         lr_scheduler_type="cosine",
 
-        # MPS only supports bf16
-        bf16=cfg.bf16,
+        # fp32 only for MPS stability
+        bf16=False,
         fp16=False,
 
         logging_steps=cfg.logging_steps,

@@ -15,6 +15,7 @@ env/
 modelA/**
 modelA/
 !modelA/__init__.py
+modelA_v2/**
 modelB/checkpoints_gpt2/**
 modelB/checkpoints_gpt2/
 

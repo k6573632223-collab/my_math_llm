@@ -1,4 +1,23 @@
+"""
+ModelA inference interface.
+
+Wraps a trained GPT-2 model that converts problem descriptions in <problem>...</problem>
+blocks into structured parse output in <parse>...</parse> blocks.
+"""
+
 import torch
+from core.parsers.parser_interface import extract_parse_block
+
+
+# Special tokens that should have been added during training
+KNOWN_SPECIAL_TOKENS = [
+    "<problem>",
+    "</problem>",
+    "<parse>",
+    "</parse>",
+    "<result>",
+    "</result>",
+]
 
 
 class ModelAInterface:
@@ -8,7 +27,7 @@ class ModelAInterface:
         self.model = model
         self.model.eval()
 
-        # Cast to fp32 for inference stability (especially on MPS)
+        # Always run inference in fp32 for stability (especially on MPS)
         if self.model.dtype != torch.float32:
             self.model = self.model.to(dtype=torch.float32)
 
@@ -21,16 +40,34 @@ class ModelAInterface:
             self.tokenizer.add_special_tokens({"eos_token": "</s>"})
             self.model.resize_token_embeddings(len(self.tokenizer))
 
+        # Verify special tokens are known
+        vocab = self.tokenizer.get_vocab()
+        self._has_special_tokens = "<problem>" in vocab
+        if not self._has_special_tokens:
+            print(
+                "Warning: ModelA tokenizer missing special tokens "
+                "('<problem>', '<parse>', etc). "
+                "They will be tokenized as individual characters."
+            )
+
     @torch.no_grad()
     def generate_parse(self, problem_text: str) -> str:
         """Generate a parse block from a problem description.
 
-        Input format expected:
-            <problem>
-            ...problem text...
-            </problem>
+        Args:
+            problem_text: A natural language math problem string.
+                May or may not already contain <problem> tags.
+
+        Returns:
+            A string containing the <parse> block, or the raw model output
+            if no <parse> tag was generated.
         """
-        prompt = f"{problem_text}\n\n<parse>\n"
+        # Build prompt: wrap in <problem> tags if not already
+        if problem_text.strip().startswith("<problem>"):
+            prompt = problem_text + "\n\n<parse>\n"
+        else:
+            prompt = f"<problem>\n{problem_text.strip()}\n</problem>\n\n<parse>\n"
+
         inputs = self.tokenizer(prompt, return_tensors="pt")
 
         output_ids = self.model.generate(
@@ -43,13 +80,20 @@ class ModelAInterface:
             pad_token_id=self.tokenizer.pad_token_id or self.tokenizer.eos_token_id,
         )
 
+        # Decode skipping special tokens to get clean text
         text = self.tokenizer.decode(output_ids[0], skip_special_tokens=True)
 
-        # Extract <parse>...</parse> section
+        # Extract the <parse>...</parse> block
         if "<parse>" in text:
-            text = text.split("<parse>", 1)[1]
-            if "</parse>" in text:
-                text = text.split("</parse>")[0]
-            text = "<parse>\n" + text.strip() + "\n</parse>"
+            try:
+                block = extract_parse_block(text)
+                return f"<parse>\n{block}\n</parse>"
+            except ValueError:
+                # Fallback: manual extraction
+                text = text.split("<parse>", 1)[1]
+                if "</parse>" in text:
+                    text = text.split("</parse>")[0]
+                return f"<parse>\n{text.strip()}\n</parse>"
 
+        # No <parse> tag at all — return raw output as fallback
         return text.strip()
