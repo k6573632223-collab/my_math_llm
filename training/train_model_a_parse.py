@@ -52,7 +52,18 @@ class Config:
     fp16: bool = False
 
 
+import sys
+import argparse
+
+# Parse CLI args for resume / overrides
+parser = argparse.ArgumentParser()
+parser.add_argument('--resume', action='store_true', help='Resume from existing checkpoint')
+parser.add_argument('--epochs', type=float, default=None, help='Override num_train_epochs')
+args, _ = parser.parse_known_args()
+
 cfg = Config()
+if args.epochs is not None:
+    cfg.num_train_epochs = args.epochs
 
 
 # Special tokens to add to the tokenizer
@@ -169,7 +180,7 @@ def main(cfg: Config):
 
     # Check for checkpoint to resume from
     resume_checkpoint = None
-    if "--resume" in sys.argv:
+    if args.resume:
         checkpoints = sorted([
             d for d in os.listdir(cfg.output_dir)
             if d.startswith("checkpoint-") and os.path.isdir(os.path.join(cfg.output_dir, d))
@@ -195,6 +206,7 @@ def main(cfg: Config):
         model = GPT2LMHeadModel.from_pretrained(
             resume_checkpoint,
             torch_dtype=torch.float32,
+            ignore_mismatched_sizes=True,
         )
     else:
         model = GPT2LMHeadModel.from_pretrained(
@@ -206,6 +218,12 @@ def main(cfg: Config):
     model.resize_token_embeddings(len(tokenizer))
     model.config.n_positions = cfg.max_length
     model.config.n_ctx = cfg.max_length
+    
+    # For resumption: saved wpe.weight is [1024,768] but config says 128
+    if resume_checkpoint:
+        actual_positions = model.transformer.wpe.weight.shape[0]
+        model.config.n_positions = actual_positions
+        model.config.n_ctx = actual_positions
 
     print("Loading dataset...")
     train_dataset = ModelAParseDataset(cfg.data_path, tokenizer, cfg.max_length)
