@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.egg
+dist/
+build/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Model checkpoints (large binary files)
+modelA/modelA_parse/checkpoint-*/
+modelA/modelA_parse/config.json
+modelA/modelA_parse/tokenizer*
+modelA/modelA_parse/generation_config.json
+modelB/checkpoints_gpt2/checkpoint-*/
+modelB/checkpoints_gpt2/*.safetensors
+modelB/checkpoints_gpt2/config.json
+modelB/checkpoints_gpt2/tokenizer*
+modelB/checkpoints_gpt2/generation_config.json
+modelB/checkpoints_gpt2/training_args.bin
+
+# Large data files
+data/*.txt
+
+# Logs
+logs/
+*.log
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Coverage
+htmlcov/
+.coverage
+coverage/
