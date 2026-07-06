@@ -1,276 +1,121 @@
-# My Math LLM Architecture Documentation
+# Architecture
 
 ## Overview
 
-My Math LLM is a four-layer mathematical reasoning system designed to solve math problems with explainable reasoning.
+The pipeline is a two-stage transformer system with tool-augmented verification:
 
-## Four-Layer Architecture
-
-### 1. Infrastructure Layer
-- **File system**: OpenClaw workspace integration
-- **Local execution environment**: ACPX, Node, Terminal
-- **Tool layer**: Safe calculator, Python executor, document parser, etc.
-
-### 2. Model Layer
-- **Parser model (ModelA)**: Converts natural language problems into structured representations
-- **Solver model (ModelB)**: Generates natural language solutions
-- **Transformer architecture**: Supports long-chain reasoning and step-by-step decomposition
-
-### 3. Reasoning Layer (Core)
-- **Input parsing**: Identifies problem types and determines if tools are needed
-- **Reasoning chain**: Supports CoT/ToT/SoT reasoning methods
-- **Tool invocation**: Safe calculator, Python executor, etc.
-- **State management**: Preserves intermediate steps, ensures consistency
-- **Explanation layer**: Generates explanations and visualizations of the reasoning process
-
-### 4. Application Layer
-- **Math problem solving**: Arithmetic, equations, geometry, word problems, etc.
-- **Proof generation**: Mathematical proofs and derivations
-- **Code explanation**: Code logic explanation
-- **Teaching mode**: Step-by-step instruction and explanation
-
-## Core Modules
-
-### 1. Data Structures (`core/schema/`)
-- `ir_schema.py`: Unified Intermediate Representation (IR)
-- Supports multiple math types: arithmetic, equation, system_equations, geometry, word_problem
-
-### 2. Parser (`core/parsers/`)
-- `parser_interface.py`: Converts model output to IR
-- Supports YAML-format parse block extraction
-
-### 3. Solvers (`core/solvers/`)
-- `arithmetic_solver.py`: Arithmetic expression solving
-- `linear_solver.py`: Linear equation solving
-- `polynomial_solver.py`: Polynomial solving
-- `nonlinear_solver.py`: Nonlinear equation solving
-- `geometry_solver.py`: Geometry problem solving
-- `word_problem_solver.py`: Word problem solving
-
-### 4. Reasoning System (`core/reasoning/`)
-- `reasoning_chain.py`: Reasoning chain system (CoT/ToT/SoT)
-- Supports multiple reasoning methods and step types
-
-### 5. State Management (`core/state/`)
-- `state_manager.py`: State management and consistency checking
-- Supports state snapshots, rollback, diff comparison
-
-### 6. Explanation Layer (`core/explainability/`)
-- `explainability_layer.py`: Generates explanations of the reasoning process
-- Supports multiple explanation levels and visualization
-
-### 7. Unified API (`core/reasoning_api.py`)
-- Provides a complete reasoning pipeline interface
-- Integrates all core components
-
-## Tool Layer (`tools/`)
-
-### 1. Calculator (`tools/calculators/`)
-- `safe_calculator.py`: Safe mathematical expression evaluation
-- Avoids eval security risks, supports custom functions
-
-### 2. Executor (`tools/executors/`)
-- Python code executor (pending implementation)
-- Shell command executor (pending implementation)
-
-### 3. Parsing Tools (`tools/parsers/`)
-- Document parser (pending implementation)
-- Web scraper (pending implementation)
-
-### 4. Utilities (`tools/utils/`)
-- General utility functions
-
-## Model Layer (`models/`)
-
-### 1. Parser Model (`models/parser_model/`)
-- `interface.py`: Model interface
-- `prompt_template.txt`: Prompt template
-
-### 2. Solver Model (`models/solver_model/`)
-- `interface.py`: Model interface
-- `prompt_template.txt`: Prompt template
-- `checkpoints_gpt2/`: Model checkpoints
-
-## Inference Pipeline (`inference/`)
-
-### 1. Main Pipeline (`pipeline.py`)
-- End-to-end inference flow
-- Integrates ModelA -> IR -> Solver -> ModelB
-
-### 2. Model Loading (`load_models.py`)
-- Model loading and initialization
-
-### 3. CLI Interface (`cli.py`)
-- Command-line interface
-
-### 4. Test (`test_pipeline.py`)
-- Pipeline testing
-
-## Training System (`training/`)
-
-### 1. Model Training
-- `train_model_a_parse.py`: ModelA training
-- `train_modelB.py`: ModelB training
-
-### 2. Utilities (`utils.py`)
-- Training helper functions
-
-## Data Generation (`data_generation/`)
-
-### 1. Data Generation
-- `generate_math_data.py`: Math data generation
-- `generate_modelB_data.py`: ModelB training data generation
-- `generate_yaml_ir.py`: YAML IR data generation
-- `rewrite_to_yaml.py`: Data rewriting to YAML format
-
-## Data (`data/`)
-
-### 1. Training Data
-- `modelA_train.txt`: ModelA training data
-- `modelA_train_clean.txt`: Cleaned data
-- `modelA_train_yaml.txt`: YAML format data
-- `modelB_train.txt`: ModelB training data
-
-## Tests (`tests/`)
-
-### 1. Unit Tests (`tests/unit/`)
-- `test_reasoning_api.py`: Reasoning API tests
-
-### 2. Integration Tests (`tests/integration/`)
-- Component integration tests (pending implementation)
-
-### 3. End-to-End Tests (`tests/e2e/`)
-- Full pipeline tests (pending implementation)
-
-## Scripts (`scripts/`)
-
-### 1. Utility Scripts
-- `clean_data.py`: Data cleaning
-- `save_tokenizer.py`: Tokenizer saving
-- `test_modelA_parse_yaml.py`: ModelA parse testing
-- `update_imports.py`: Import path updates
-
-## Usage Examples
-
-### 1. Basic usage
-```python
-from core.reasoning_api import ReasoningAPI
-
-# Create API instance
-api = ReasoningAPI()
-
-# Solve a problem
-result = api.solve("2 + 3 * 4")
-print(result["solution"])
-print(result["explanation"])
+```
+Problem → Model A (parse) → Model B (solve) → sympy/Python verification → Answer
 ```
 
-### 2. Using custom models
-```python
-from core.reasoning_api import ReasoningAPI
-from models.parser_model.interface import ModelA
-from models.solver_model.interface import ModelB
+All models are **1.5B parameter Qwen2.5 variants fine-tuned with LoRA** for a combined ~50MB adapter weight footprint per model.
 
-# Load models
-modelA = ModelA.load("path/to/modelA")
-modelB = ModelB.load("path/to/modelB")
+## Model A: Parse
 
-# Create API instance
-api = ReasoningAPI(modelA=modelA, modelB=modelB)
+**Base model**: `Qwen/Qwen2.5-1.5B`  
+**LoRA adapter**: `models/Qwen2.5-1.5B-parse/`  
+**Training data**: `data/modelA_train.txt` (3.6M lines, generated by `generate_math_data.py`)
 
-# Solve a problem
-result = api.solve("Solve: x^2 - 5x + 6 = 0")
+Converts natural language into structured YAML-like fields:
+
+```
+Input:  "A father is 40, his son is 10. In how many years will the father be 3x the son?"
+
+Output: type: age_differential
+        known:
+          father: 40
+          son: 10
+        unknown: [years]
 ```
 
-### 3. Using different reasoning methods
-```python
-from core.reasoning_api import ReasoningAPI
-from core.reasoning.reasoning_chain import ReasoningMethod
+Supported parse types: arithmetic, linear_equation, quadratic, linear_system, geometry (triangle/rectangle/circle), chicken_rabbit, age_differential, work_rate, speed/motion, discount, arithmetic_sequence.
 
-api = ReasoningAPI()
+## Model B: Solve
 
-# Use Chain-of-Thought
-result_cot = api.solve("problem", ReasoningMethod.CHAIN_OF_THOUGHT)
+**Base model**: `Qwen/Qwen2.5-Math-1.5B`  
+**LoRA adapter**: `models/Qwen2.5-Math-1.5B-solver/`  
+**Training data**: `data/modelB_parse_train.txt` (3.5M lines, generated by `generate_modelB_data.py`)
 
-# Use Tree-of-Thought
-result_tot = api.solve("problem", ReasoningMethod.TREE_OF_THOUGHT)
+Takes the parse block and generates a step-by-step solution:
+
+```
+Input:  type: chicken_rabbit
+        known: {heads: 35, legs: 94}
+        unknown: [chickens, rabbits]
+
+Output: let c = chickens, r = rabbits
+        c + r = 35, 2c + 4r = 94
+        solve to get answer
 ```
 
-## Development Guide
+## Tool Augmentation
 
-### 1. Adding a new solver
-1. Create a new solver file in `core/solvers/`
-2. Implement the solver function
-3. Register the solver in `core/solver_dispatch.py`
-4. Add unit tests
+### Python eval (arithmetic)
 
-### 2. Adding a new tool
-1. Create a tool file in the appropriate `tools/` directory
-2. Implement the tool interface
-3. Integrate the tool in `core/reasoning_api.py`
-4. Add unit tests
+Arithmetic expressions are intercepted before Model B and computed directly:
 
-### 3. Extending the IR schema
-1. Extend the IR class in `core/schema/ir_schema.py`
-2. Update the parser to support new IR fields
-3. Update solvers to handle new IR types
-4. Update data generators to produce new data formats
+```python
+# If parse type is arithmetic with a pure-numeric expression:
+safe_eval("25 * 16 + 30 / 5")  # → 406
+```
 
-## Performance Optimization
+Uses AST-based safe evaluation — no `exec()`, limited builtins, math constants/functions only.
 
-### 1. Caching Strategy
-- Implement result caching
-- Implement model output caching
+### Sympy verification (equations)
 
-### 2. Parallel Processing
-- Support multi-problem parallel solving
-- Support parallel tool invocation
+After Model B produces a solution, `build_and_verify()` reconstructs equations from the parse block using `sympy`, solves them, and compares with Model B's claimed answer. If they disagree (or if Model B's answer can't be parsed), the sympy result is used.
 
-### 3. Memory Management
-- Implement state memory limits
-- Implement history cleanup
+```
+Model B:  c=18, r=17  (18+17=35 ✓, 2*18+4*17=104 ≠ 94 ❌)
+Sympy:    solve([c+r=35, 2c+4r=94]) → c=23, r=12 ✅
+→ Output: [🔧 Verified by sympy] chickens=23, rabbits=12
+```
 
-## Deployment Guide
+Covered equation types: chicken_rabbit, linear_system, quadratic, age_differential, work_rate, speed/motion/meeting, discount, geometry (all subtypes).
 
-### 1. Requirements
-- Python 3.8+
-- Dependencies: see `requirements.txt`
-- Model files: download or train to obtain
+## Training
 
-### 2. Configuration
-- Model path configuration
-- Tool permission configuration
-- Log level configuration
+Both models are trained with **LoRA** (rank=8, alpha=16) on synthetic data:
 
-### 3. Monitoring and Logging
-- Integrated logging system
-- Performance monitoring
-- Error tracking
+```
+Training:
+  - Model A: 5 epochs, ~86K steps, ~14h, train loss 0.20
+  - Model B: 5 epochs, ~78K steps, ~25h, train loss 0.13
 
-## Future Extensions
+LoRA config:
+  r=8, lora_alpha=16, target_modules=["q_proj","k_proj","v_proj","o_proj"]
+  learning_rate=5e-6 (linear warmup + cosine decay)
+```
 
-### 1. Multi-agent Collaboration
-- Implement multi-specialist agent collaboration
-- Support inter-agent communication and coordination
+Training is launched via `phase2_train.sh` which runs both sequentially and evaluates.
 
-### 2. Visual Interface
-- Web interface
-- Reasoning process visualization
-- Interactive debugging
+## Data Generation
 
-### 3. Domain Expansion
-- Physics problem solving
-- Chemistry computation
-- Engineering problems
+Training data is fully synthetic, generated by template-based scripts:
 
-## Contributing Guide
+- `generate_math_data.py` → `data/modelA_train.txt`  
+  Covers arithmetic, algebra, geometry, word problems, speed, percentage.  
+  ~7.3M problem-parse pairs in raw form (22 types × thousands of instances each).
 
-1. Fork the repository
-2. Create a feature branch
-3. Commit changes
-4. Push to the branch
-5. Create a Pull Request
+- `generate_modelB_data.py` → `data/modelB_parse_train.txt`  
+  Takes Model A's parse output and generates step-by-step solution training targets.  
+  ~3.5M parse-solution pairs.
 
-## License
+## Evaluation
 
-[Add license information]
+`eval_pipeline_v2.py` runs 16 English math problems through the full pipeline:
+
+```
+Phase 1 (parse):  Model A extracts structured fields
+Phase 2 (solve):  Arithmetic → Python eval, else → Model B
+Phase 3 (verify): sympy checks Model B's answer, corrects if needed
+```
+
+Each case reports: parse output, solve output, solver used (Python eval / Model B / sympy-corrected), pass/fail status, timing.
+
+## Limitations
+
+- **Model size**: 1.5B parameters is small for reliable arithmetic. Sympy verification is essential.
+- **English only**: Training data lacks Chinese coverage for parse-sensitive types (age problems, word problems).
+- **Parse dependence**: The pipeline can only verify equation types it can reconstruct from parse fields. Garbage-in, garbage-out still applies.
+- **Test coverage**: 16 curated cases. Not a benchmark; a sanity gate.

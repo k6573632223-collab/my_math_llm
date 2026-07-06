@@ -1,51 +1,26 @@
-# Python
-__pycache__/
-*.py[cod]
-*.egg-info/
-*.egg
-dist/
-build/
+# Model checkpoints and training outputs
+models/Qwen2.5*/
+models_cache/
 
-# Virtual environments
-venv/
-.venv/
-env/
-
-# Model checkpoints (large binary files)
-modelA/**
-modelA/
-!modelA/__init__.py
-modelA_v2/**
-modelB/checkpoints_gpt2/**
-modelB/checkpoints_gpt2/
-
-# Large data files
+# Training data
 data/*.txt
-
-# Temporary / test scripts (not actual test modules)
-quick_import_test.py
-simple_test.py
-dev_test.py
-fix_imports.py
 
 # Logs
 logs/
-*.log
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Virtual environment
+.venv/
+.venvs/
+
+# macOS
+.DS_Store
+._*
 
 # IDE
-.idea/
 .vscode/
-*.swp
-*.swo
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Jupyter
-.ipynb_checkpoints/
-
-# Coverage
-htmlcov/
-.coverage
-coverage/
+.idea/

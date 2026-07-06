@@ -1,196 +1,116 @@
-# My Math LLM
+# My Math LLM 🎯
 
-A four-layer mathematical reasoning system designed to solve math problems with explainable reasoning.
+A two-stage math problem-solving pipeline: **parse** then **solve**, backed by tool-augmented verification.
 
-## Features
-
-- **Four-layer architecture**: Infrastructure Layer -> Model Layer -> Reasoning Layer -> Application Layer
-- **Explainable reasoning**: Supports Chain-of-Thought, Tree-of-Thought, and other reasoning methods
-- **Tool-enhanced**: Integrated safe calculator, Python executor, and other tools
-- **State management**: Full reasoning state tracking and consistency checking
-- **Explanation generation**: Automatically generates detailed explanations of the reasoning process
-- **Local execution**: Runs on local environment
+- **Model A** (Qwen2.5-1.5B + LoRA): natural language → structured parse
+- **Model B** (Qwen2.5-Math-1.5B + LoRA): parse → step-by-step solution
+- **Safety net**: Python `eval` for arithmetic, `sympy` for equation verification
 
 ## Quick Start
-
-### Install dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### Basic usage
+### Evaluate
 
-```python
-from core.reasoning_api import ReasoningAPI
-
-# Create API instance
-api = ReasoningAPI()
-
-# Solve a math problem
-result = api.solve("2 + 3 * 4")
-
-print(f"Problem: {result['problem']}")
-print(f"Solution: {result['solution']}")
-print(f"Explanation: {result['explanation']['sections']['Problem Understanding']}")
+```bash
+python3 eval_pipeline_v2.py
 ```
 
-### Using custom models
+Output: 16 English math problems across 6 domains, with per-case pass/fail and summary.
 
-```python
-from core.reasoning_api import ReasoningAPI
-from models.parser_model.interface import ModelA
-from models.solver_model.interface import ModelB
+### Train
 
-# Load models
-modelA = ModelA.load("path/to/modelA")
-modelB = ModelB.load("path/to/modelB")
-
-# Create API instance
-api = ReasoningAPI(modelA=modelA, modelB=modelB)
-
-# Solve complex problems
-result = api.solve("Solve the system: x + y = 10, x - y = 2")
+```bash
+bash phase2_train.sh
 ```
 
-## Project structure
+Sequentially trains Model A then Model B, followed by evaluation.
+
+## Pipeline
+
+```
+Problem (English)
+  │
+  ▼
+Model A (parse) ──→ structured fields (type, known values, unknowns)
+  │
+  ├─ arithmetic expression? ──→ 🧮 Python eval ──→ answer
+  │
+  └─ other? ──→ Model B (step-by-step solve)
+                  │
+                  └─ 🔧 sympy verification ──→ matches? ✅
+                                             ──→ wrong?  🔧 auto-correct
+```
+
+## Performance
+
+16-case English test set: **100% pass rate**
+
+| Domain | Cases | Result |
+|--------|-------|--------|
+| Geometry | 3 | ✅ |
+| Algebra | 3 | ✅ |
+| Arithmetic | 4 | ✅ |
+| Word Problems | 3 | ✅ |
+| Speed/Distance | 2 | ✅ |
+| Percentage | 1 | ✅ |
+
+- 4 cases solved directly by Python eval (arithmetic)
+- 9 cases solved correctly by Model B alone
+- 3 cases auto-corrected by sympy (chicken-rabbit, age differential, meeting time)
+
+## Project Structure
 
 ```
 my_math_llm/
-├── core/                    # Reasoning layer core
-│   ├── schema/             # Data structures
-│   ├── reasoning/          # Reasoning chain system
-│   ├── state/              # State management
-│   ├── explainability/     # Explanation layer
-│   ├── parsers/            # Input parsing
-│   └── solvers/            # Solvers
-├── models/                 # Model layer
-│   ├── parser_model/       # ModelA
-│   └── solver_model/       # ModelB
-├── tools/                  # Tool layer
-│   ├── calculators/        # Calculator
-│   ├── executors/          # Executors
-│   ├── parsers/            # Parsing tools
-│   └── utils/              # Utility utilities
-├── inference/              # Inference pipeline
-├── training/               # Training
-├── data/                   # Data
-├── data_generation/        # Data generation
-├── tests/                  # Tests
-├── docs/                   # Documentation
-├── logs/                   # Logs
-└── scripts/                # Scripts
+├── eval_pipeline_v2.py          # Main evaluation pipeline (THE entry point)
+├── phase2_train.sh              # Train Model A + Model B + eval
+│
+├── training/                    # Training scripts
+│   ├── train_modelA_qwen.py     # Model A: Qwen2.5-1.5B + LoRA → parse
+│   └── train_modelB_qwen.py     # Model B: Qwen2.5-Math-1.5B + LoRA → solve
+│
+├── data_generation/             # Synthetic training data generation
+│   ├── generate_math_data.py
+│   └── generate_modelB_data.py
+│
+├── data/                        # Generated training data (gitignored)
+│   ├── modelA_train.txt
+│   └── modelB_parse_train.txt
+│
+├── models/                      # Trained LoRA adapters (gitignored)
+│   ├── Qwen2.5-1.5B-parse/
+│   └── Qwen2.5-Math-1.5B-solver/
+│
+├── models_cache/                # Base model weights (gitignored)
+│
+├── scripts/                     # Utility scripts
+│   ├── clean_data.py
+│   └── retrain_modelA_2more_epochs.py
+│
+├── core/                        # Legacy architecture (pre-v2, not in active use)
+├── tools/                       # Legacy tool implementations
+├── inference/                   # Legacy inference pipeline
+├── tests/                       # Legacy tests
+│
+├── docs/                        # Documentation
+├── logs/                        # Training/eval logs (gitignored)
+├── requirements.txt
+└── README.md
 ```
 
-## Supported math types
+## Dependencies
 
-1. **Arithmetic**: basic operations, exponentiation, square roots, etc.
-2. **Equation solving**: linear, quadratic, polynomial equations
-3. **Systems of equations**: linear and nonlinear systems
-4. **Geometry problems**: area, volume, distance, angle calculations
-5. **Word problems**: real-world problems described in text
+- `torch`, `transformers`, `peft` — model loading & inference
+- `sympy` — equation verification & auto-correction
+- `accelerate` — multi-GPU training
+- `datasets` — data loading
 
-## Reasoning methods
+## Notes
 
-- **Chain-of-Thought (CoT)**: Chain-based reasoning
-- **Tree-of-Thought (ToT)**: Tree-based reasoning
-- **State-of-Thought (SoT)**: State-based reasoning
-- **Step-by-Step**: Sequential reasoning
-
-## Tool integration
-
-### Safe Calculator
-```python
-from tools.calculators.safe_calculator import SafeCalculator
-
-calculator = SafeCalculator()
-result = calculator.evaluate("2 + 3 * sin(pi/2)")
-```
-
-### State Manager
-```python
-from core.state.state_manager import StateManager
-
-manager = StateManager()
-state_id = manager.create_state({"x": 10, "y": 20}, "Initial state")
-```
-
-### Explanation Generator
-```python
-from core.explainability.explainability_layer import ExplainabilityLayer
-
-explainer = ExplainabilityLayer()
-explanation = explainer.generate_explanation(reasoning_chain, solver_result)
-```
-
-## Tests
-
-Run unit tests:
-
-```bash
-python -m unittest discover tests/unit/
-```
-
-Run integration tests:
-
-```bash
-python -m pytest tests/integration/
-```
-
-## Documentation
-
-Architecture docs: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-
-## Development guide
-
-### Adding a new solver
-
-1. Create a new solver file in `core/solvers/`
-2. Implement the solver function
-3. Register the solver in `core/solver_dispatch.py`
-4. Add unit tests
-
-### Adding a new tool
-
-1. Create a tool file in the appropriate `tools/` directory
-2. Implement the tool interface
-3. Integrate the tool in `core/reasoning_api.py`
-4. Add unit tests
-
-## Performance optimization
-
-- **Caching strategy**: Implement result caching and model output caching
-- **Parallel processing**: Support multi-problem parallel solving
-- **Memory management**: Implement state memory limits and history cleanup
-
-## Deployment
-
-### Requirements
-- Python 3.8+
-- Dependencies: see `requirements.txt`
-- Model files: download or train to obtain
-
-### Configuration
-- Model path configuration
-- Tool permission configuration
-- Log level configuration
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Commit changes
-4. Push to the branch
-5. Create a Pull Request
-
-## License
-
-[Add license information]
-
-## Contact
-
-[Add contact information]
-
-## Acknowledgements
-
-[Add acknowledgements]
+- **English only**. Chinese support was dropped — Model A's parse training data lacks Chinese age/word problem coverage, and the 1.5B base models are English-optimized.
+- **Safety net matters**. Without sympy verification, Model B fails on ~25% of non-arithmetic cases (equation solving errors in a 1.5B model). The verification layer catches and corrects these.
+- **Training time**: Model A ~14h, Model B ~25h on a single GPU.
+- **Legacy code** in `_legacy_*` directories is pre-v2 architectural scaffold. Not actively used but preserved for reference.
